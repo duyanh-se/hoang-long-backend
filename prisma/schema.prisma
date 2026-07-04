@@ -1,0 +1,179 @@
+
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// 1. PRODUCT MANAGEMENT
+// ==========================================
+model Product {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  description String?  @db.Text
+  price       Decimal? @db.Decimal(10, 2) // Giá mang tính tham khảo
+  imageData   Bytes?
+  imageMimeType String?
+  specs       Json?    // Chứa thông số linh hoạt: {"viscosity": "10W-40", "type": "Tổng hợp toàn phần"}
+
+  categoryId  String?  
+  category    ProductCategory? @relation(fields: [categoryId], references: [id])
+
+  brandId     String?
+  brand       Brand?   @relation(fields: [brandId], references: [id])
+
+  tags        ProductTag[]
+  featuredPlacements LandingFeaturedProduct[]
+
+  isActive    Boolean  @default(true)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  consultationItems ConsultationItem[]
+}
+
+model ProductCategory {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?   @db.Text
+
+  products    Product[]
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Brand {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?   @db.Text
+
+  products    Product[]
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model ProductTag {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
+
+  products    Product[]
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model LandingFeaturedProduct {
+  id                  String    @id @default(uuid())
+  productId           String    @unique
+  product             Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  badge               String?
+  titleOverride       String?
+  descriptionOverride String?   @db.Text
+  sortOrder           Int       @default(0)
+  isActive            Boolean   @default(true)
+  startsAt            DateTime?
+  endsAt              DateTime?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+// ==========================================
+// 2. CUSTOMER & CONSULTATION (Thay cho Order)
+// ==========================================
+model Customer {
+  id          String   @id @default(uuid())
+  fullName    String
+  phoneNumber String   @unique
+  email       String?
+  
+  requests    ConsultationRequest[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ConsultationRequest {
+  id            String   @id @default(uuid())
+  customerId    String
+  customer      Customer @relation(fields: [customerId], references: [id])
+  
+  vehicleType   String?  // Thông tin rất quan trọng khi tư vấn nhớt (VD: Vario 150, Exciter 155)
+  address       String?  @db.Text // Địa chỉ nhận hàng / liên hệ của đơn từ giỏ hàng
+  message       String?  @db.Text // Lời nhắn từ khách
+  source        RequestSource @default(CONTACT_FORM) // Phân biệt đến từ form hay từ giỏ hàng
+  status        RequestStatus @default(PENDING)
+  
+  items         ConsultationItem[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model ConsultationItem {
+  id            String   @id @default(uuid())
+  requestId     String
+  request       ConsultationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id])
+  
+  quantity      Int      @default(1)
+}
+
+enum RequestSource {
+  CONTACT_FORM   // Gửi từ form đăng ký nhận tin
+  CART_CHECKOUT  // Gửi từ chức năng giỏ hàng
+}
+
+enum RequestStatus {
+  PENDING     // Chờ xử lý
+  CONTACTED   // Đã liên hệ
+  RESOLVED    // Đã chốt xong
+  CANCELED    // Hủy
+}
+
+// ==========================================
+// 3. TRACKING & WEBHOOK (Điểm cộng nâng cao)
+// ==========================================
+model VisitorSession {
+  id          String   @id @default(uuid()) // Lưu ở Client (Cookie/LocalStorage)
+  ipAddress   String?
+  userAgent   String?
+  
+  events      TrackingEvent[]
+  
+  createdAt   DateTime @default(now())
+}
+
+model TrackingEvent {
+  id          String   @id @default(uuid())
+  sessionId   String
+  session     VisitorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  
+  eventType   EventType
+  payload     Json?    // Chứa dữ liệu chi tiết: {"scrollDepth": 80}, {"productId": "xxx"}, {"button": "add_to_cart"}
+  
+  createdAt   DateTime @default(now())
+}
+
+enum EventType {
+  PAGE_VIEW
+  SCROLL
+  CLICK
+  ADD_TO_CART
+  ADD_TO_FAVORITE
+}
